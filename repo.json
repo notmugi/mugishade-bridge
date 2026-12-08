@@ -1,0 +1,31 @@
+[
+  {
+    "Author": "Mugi Pie",
+    "Name": "mugishade bridge",
+    "InternalName": "MugishadeBridge",
+    "AssemblyVersion": "0.1.0.0",
+    "Punchline": "Local FFXIV scene data for Mugishade.",
+    "Description": "Reads camera, environment, ground and character data for Mugishade ReShade effects. The bridge shares data locally and has no in-game settings or visual overrides.",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/notmugi/mugishade-bridge",
+    "DalamudApiLevel": 15,
+    "Tags": [
+      "reshade",
+      "mugishade"
+    ],
+    "CategoryTags": [
+      "utility"
+    ],
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "AcceptsFeedback": false,
+    "TestingAssemblyVersion": "0.1.0.0",
+    "TestingDalamudApiLevel": 15,
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "DownloadCount": 0,
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/notmugi/mugishade-bridge/main/latest.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/notmugi/mugishade-bridge/main/latest.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/notmugi/mugishade-bridge/main/latest.zip"
+  }
+]
