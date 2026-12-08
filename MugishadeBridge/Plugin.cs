@@ -13,7 +13,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
 {
     readonly Mutex lease; readonly SceneryFx scenery = new();
     readonly IDataManager data; readonly CutDetector cuts = new(); readonly float[] roof = new float[12]; readonly CapsuleShadows caps; bool authored, inside;
-    readonly IFramework fw; readonly IObjectTable objects; readonly IClientState client; readonly ICondition cond; readonly IPluginLog log;
+    readonly IGameGui gui; readonly IFramework fw; readonly IObjectTable objects; readonly IClientState client; readonly ICondition cond; readonly IPluginLog log;
     readonly GameSelfTest checks; readonly DofReader dof; readonly SunReader sun = new(); readonly MistFloors floors = new();
     readonly Section main, atmos, terrain;
     readonly GroundPlates plates = new(); readonly float[] grid = new float[131072], plateWindow = new float[131072];
@@ -22,10 +22,10 @@ public sealed unsafe class Plugin : IDalamudPlugin
     readonly Dictionary<ulong, Vector3> previous = new(), current = new();
     readonly List<(float dist, Vector3 pos, Vector2 vel, float radius)> nearby = new();
     long last, gridTime, lastCaps; uint zone, cut; Vector3 lastFeet, lastCam; float wet; int gx, gz; bool valid, failed;
-    public Plugin(IFramework framework, IObjectTable objectTable, IClientState clientState, ICondition condition, ISigScanner scanner, IPluginLog logger, IDataManager dataManager)
+    public Plugin(IFramework framework, IObjectTable objectTable, IClientState clientState, ICondition condition, ISigScanner scanner, IPluginLog logger, IDataManager dataManager, IGameGui gameGui)
     {
         lease = new Mutex(false, @"Local\MugiXIV.Writer.v1", out bool first); if (!first) { lease.Dispose(); throw new InvalidOperationException("Another Mugi XIV sender is already loaded."); }
-        main = new("Camera", 4096, 0x42464f44, 3); atmos = new("Atmos", 4096, 0x5441574c, 1); terrain = new("Ground", 524352, 0x5254574c, 1); caps = new(); data = dataManager; fw = framework; objects = objectTable; client = clientState; cond = condition; log = logger; checks = GameSelfTest.FromGame(scanner, true); dof = new(checks); sun.BuildVerified = checks.Ok(GameFeature.SunRead); fw.Update += Update;
+        main = new("Camera", 4096, 0x42464f44, 3); atmos = new("Atmos", 4096, 0x5441574c, 1); terrain = new("Ground", 524352, 0x5254574c, 1); caps = new(); data = dataManager; gui = gameGui; fw = framework; objects = objectTable; client = clientState; cond = condition; log = logger; checks = GameSelfTest.FromGame(scanner, true); dof = new(checks); sun.BuildVerified = checks.Ok(GameFeature.SunRead); fw.Update += Update;
     }
     static bool Fin(Vector3 v) => float.IsFinite(v.X + v.Y + v.Z);
     void Clear() { valid = false; main.Invalidate(8, 40); main.Invalidate(128, 168); main.Invalidate(264, 304); atmos.Invalidate(8, 16); atmos.Invalidate(808, 848); atmos.Invalidate(1152, 1160); atmos.Invalidate(3136, 3144); atmos.Invalidate(2048, 2056); authored = false; cuts.Reset(); caps.Publish(false, false, 1, false); previous.Clear(); floors.Reset(); plates.Reset(); havePlates = plateDirty = false; groundStatus = -1; gridTime = 0; wet = 0; terrain.Begin(8); terrain.U(12, 0); terrain.Tick(48); terrain.End(8); }
@@ -66,7 +66,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         // Seconds of the rendered Eorzean day, plus one; zero means unavailable (including old senders).
         float seconds = env == null ? float.NaN : env->DayTimeSeconds;
         uint clock = float.IsFinite(seconds) && seconds >= 0 ? 1u + (uint)(seconds % 86400f) : 0u;
-        atmos.Begin(3136); atmos.U(3140, 1); atmos.U(3156, z); atmos.U(3160, ((uint)(weather + 1) & 511) | (inside ? 512u : 0) | (clock << 10)); atmos.Tick(3144); atmos.End(3136);
+        atmos.Begin(3136); atmos.U(3140, 1); atmos.U(3152, gui.GameUiHidden ? (uint)Environment.ProcessId : 0u); atmos.U(3156, z); atmos.U(3160, ((uint)(weather + 1) & 511) | (inside ? 512u : 0) | (clock << 10)); atmos.Tick(3144); atmos.End(3136);
         nearby.Clear(); current.Clear(); foreach (var o in objects) { if (o.ObjectKind is not (ObjectKind.Pc or ObjectKind.BattleNpc or ObjectKind.EventNpc or ObjectKind.Retainer)) continue; Vector3 q = o.Position; float dist = Vector3.DistanceSquared(q, feet); if (!Fin(q) || dist > 48 * 48) continue; var id = o.GameObjectId; current[id] = q; Vector3 dv = dt > 0 && previous.TryGetValue(id, out var old) && Vector3.DistanceSquared(old, q) < 16 ? (q - old) / dt : default; nearby.Add((dist, q, new(dv.X, dv.Z), Math.Clamp(o.HitboxRadius, .35f, 2f))); }
         previous.Clear(); foreach (var a in current) previous.Add(a.Key, a.Value); nearby.Sort(static (a, b) => a.dist.CompareTo(b.dist)); int n = Math.Min(10, nearby.Count);
         static uint Pair(float a, float b) => (ushort)(short)Math.Clamp(MathF.Round(a * 100), -32767, 32767) | ((uint)(ushort)(short)Math.Clamp(MathF.Round(b * 100), -32767, 32767) << 16);

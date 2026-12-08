@@ -8,6 +8,8 @@
 https://raw.githubusercontent.com/notmugi/mugishade-bridge/main/repo.json
 ```
 
+**0.1.1:** Reports when the in-game HUD is hidden so [Mugishade addon64](https://github.com/notmugi/Mugishade-addon64/releases/latest) can keep ordinary effects running without drawing them over visible UI. No new settings.
+
 **Build:** Set `DALAMUD_HOME` to the API 15 DLL directory. With a .NET 10-compatible SDK, .NET 10 targeting packs and Python 3:
 
 ```sh
