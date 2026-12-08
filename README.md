@@ -2,7 +2,7 @@
 
 **Requires:** Final Fantasy XIV with XIVLauncher and Dalamud API 15.
 
-**Install:** Disable the old **Mugi XIV Capture** plugin if installed. Add this URL in `/xlsettings` → Experimental → Custom Plugin Repositories, then install **mugishade bridge** in `/xlplugins`:
+**Install:** Add this URL in `/xlsettings` → Experimental → Custom Plugin Repositories, then install **mugishade bridge** in `/xlplugins`:
 
 ```text
 https://raw.githubusercontent.com/notmugi/mugishade-bridge/main/repo.json
