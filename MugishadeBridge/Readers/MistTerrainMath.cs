@@ -148,7 +148,7 @@ internal static class MistTerrainMath
 
     /// <summary>The window round the cell (cx, cz): Window x Window pairs (lowest, highest), world cell (x, z) at
     /// [((z &amp; 255) * 256 + (x &amp; 255)) * 2]; a cell with no terrain is (Unknown, -Unknown). Returns the cells known.</summary>
-    public static int Assemble(IEnumerable<Grid?> grids, int cx, int cz, float[] into)
+    public static int Assemble(IEnumerable<Grid?> grids, int cx, int cz, float[] into, bool plateOnlyFloor = false)
     {
         const int n = Window;
         for (var i = 0; i < n * n; i++) { into[2 * i] = Unknown; into[2 * i + 1] = -Unknown; }
@@ -161,14 +161,28 @@ internal static class MistTerrainMath
                 for (var x = ax0; x < ax1; x++)
                 {
                     var k = (z - g.Z0) * g.W + (x - g.X0);
-                    if (g.N[k] == 0) continue;
+                    // Visual triangles are not collision evidence. In plate-only mode a sliver
+                    // must not become a whole floor; require most of this plate cell's samples.
+                    if (g.N[k] < (plateOnlyFloor ? Sub * Sub / 2 + 1 : 1)) continue;
                     var j = ((z & (n - 1)) * n + (x & (n - 1))) * 2;
                     if (g.Min[k] < into[j]) into[j] = g.Min[k];
                     if (g.Max[k] > into[j + 1]) into[j + 1] = g.Max[k];
                 }
         }
         var known = 0;
-        for (var i = 0; i < n * n; i++) if (into[2 * i + 1] >= into[2 * i]) known++;
+        for (var j = 0; j < 2 * n * n; j += 2)
+        {
+            if (into[j + 1] < into[j]) continue;
+            if (plateOnlyFloor)
+            {
+                // Steep or overlapping plate ranges are ambiguous. Never send their
+                // extrema as two floors; a consistent plate supplies one floor only.
+                if (into[j + 1] - into[j] > MistFloorSelection.Like)
+                { into[j] = Unknown; into[j + 1] = -Unknown; continue; }
+                into[j + 1] = into[j];
+            }
+            known++;
+        }
         return known;
     }
 

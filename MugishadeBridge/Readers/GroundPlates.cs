@@ -26,7 +26,7 @@ internal sealed class GroundPlates : IDisposable
             job=Task.Run(()=>Read(data,bg,key.Item2*32+16,key.Item3*32+16,token),token); }
         return changed;
     }
-    public int Assemble(int cx,int cz,float[] window)=>MistTerrainMath.Assemble(grids,cx,cz,window);
+    public int Assemble(int cx,int cz,float[] window,bool plateOnlyFloor=false)=>MistTerrainMath.Assemble(grids,cx,cz,window,plateOnlyFloor);
     public static MistTerrainMath.Grid?[] Read(GameData data,string bg,int x,int z,CancellationToken stop)
     {
         if(bg.StartsWith("bg/",StringComparison.OrdinalIgnoreCase))bg=bg[3..];

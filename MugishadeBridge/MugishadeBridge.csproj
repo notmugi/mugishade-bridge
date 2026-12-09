@@ -5,13 +5,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.1.4</Version>
+    <Version>0.1.5.0</Version>
     <DebugType>none</DebugType>
     <RestoreConfigFile>$(MSBuildThisFileDirectory)../NuGet.Config</RestoreConfigFile>
     <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(DALAMUD_HOME)</DalamudLibPath>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="Dalamud;FFXIVClientStructs;InteropGenerator.Runtime;Lumina;Lumina.Excel">
+    <Reference Include="Dalamud.Bindings.ImGui;Dalamud;FFXIVClientStructs;InteropGenerator.Runtime;Lumina;Lumina.Excel">
       <HintPath>$(DalamudLibPath)/%(Identity).dll</HintPath>
       <Private>false</Private>
     </Reference>

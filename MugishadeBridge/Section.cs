@@ -9,6 +9,8 @@ internal sealed unsafe class Section : IDisposable
     public void U(int i, uint n) => *(uint*)(data + i) = n;
     public void F(int i, float n) => *(float*)(data + i) = n;
     public void V(int i, Vector3 v) => *(Vector3*)(data + i) = v;
+    public bool HasRoom(int n) => view.Capacity>=n;
+    public void Roof(byte[] a) { fixed(byte* p=a) Buffer.MemoryCopy(p,data+524352,a.Length,a.Length); }
     public void Grid(float[] a) { fixed (float* p = a) Buffer.MemoryCopy(p, data + 64, a.Length * 4, a.Length * 4); }
     public void Invalidate(int seq, int tick) { Begin(seq); Volatile.Write(ref *(long*)(data + tick), 0); End(seq); }
     public void Tick(int i) => Volatile.Write(ref *(long*)(data + i), Environment.TickCount64);
