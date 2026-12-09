@@ -11,6 +11,7 @@ namespace MugishadeBridge;
 
 public sealed unsafe class Plugin : IDalamudPlugin
 {
+    readonly SpeakerFinder speaker; bool speakerFailed; nint lastSpeaker;
     readonly Mutex lease; readonly SceneryFx scenery = new();
     readonly IDataManager data; readonly CutDetector cuts = new(); readonly float[] roof = new float[12]; readonly CapsuleShadows caps; bool authored, inside;
     readonly IGameGui gui; readonly IFramework fw; readonly IObjectTable objects; readonly IClientState client; readonly ICondition cond; readonly IPluginLog log;
@@ -25,10 +26,10 @@ public sealed unsafe class Plugin : IDalamudPlugin
     public Plugin(IFramework framework, IObjectTable objectTable, IClientState clientState, ICondition condition, ISigScanner scanner, IPluginLog logger, IDataManager dataManager, IGameGui gameGui)
     {
         lease = new Mutex(false, @"Local\MugiXIV.Writer.v1", out bool first); if (!first) { lease.Dispose(); throw new InvalidOperationException("Another Mugi XIV sender is already loaded."); }
-        main = new("Camera", 4096, 0x42464f44, 3); atmos = new("Atmos", 4096, 0x5441574c, 1); terrain = new("Ground", 524352, 0x5254574c, 1); caps = new(); data = dataManager; gui = gameGui; fw = framework; objects = objectTable; client = clientState; cond = condition; log = logger; checks = GameSelfTest.FromGame(scanner, true); dof = new(checks); sun.BuildVerified = checks.Ok(GameFeature.SunRead); fw.Update += Update;
+        main = new("Camera", 4096, 0x42464f44, 3); atmos = new("Atmos", 4096, 0x5441574c, 1); terrain = new("Ground", 524352, 0x5254574c, 1); caps = new(); data = dataManager; gui = gameGui; speaker = new(gameGui, objectTable); fw = framework; objects = objectTable; client = clientState; cond = condition; log = logger; checks = GameSelfTest.FromGame(scanner, true); dof = new(checks); sun.BuildVerified = checks.Ok(GameFeature.SunRead); fw.Update += Update;
     }
     static bool Fin(Vector3 v) => float.IsFinite(v.X + v.Y + v.Z);
-    void Clear() { valid = false; main.Invalidate(8, 40); main.Invalidate(128, 168); main.Invalidate(264, 304); atmos.Invalidate(8, 16); atmos.Invalidate(808, 848); atmos.Invalidate(1152, 1160); atmos.Invalidate(3136, 3144); atmos.Invalidate(2048, 2056); authored = false; cuts.Reset(); caps.Publish(false, false, 1, false); previous.Clear(); floors.Reset(); plates.Reset(); havePlates = plateDirty = false; groundStatus = -1; gridTime = 0; wet = 0; terrain.Begin(8); terrain.U(12, 0); terrain.Tick(48); terrain.End(8); }
+    void Clear() { valid = false; lastSpeaker = 0; main.Invalidate(8, 40); main.Invalidate(128, 168); main.Invalidate(264, 304); atmos.Invalidate(8, 16); atmos.Invalidate(808, 848); atmos.Invalidate(1152, 1160); atmos.Invalidate(3136, 3144); atmos.Invalidate(2048, 2056); authored = false; cuts.Reset(); caps.Publish(false, false, 1, false); previous.Clear(); floors.Reset(); plates.Reset(); havePlates = plateDirty = false; groundStatus = -1; gridTime = 0; wet = 0; terrain.Begin(8); terrain.U(12, 0); terrain.Tick(48); terrain.End(8); }
     void Update(IFramework _) { if (failed) return; try { Frame(); } catch (Exception e) { failed = true; Clear(); log.Error(e, "Mugi capture stopped; samples will expire."); } }
     void Frame()
     {
@@ -40,7 +41,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         uint z = client.TerritoryType; bool reset = !valid || zone != z || t - last > 500 || Vector3.Distance(lastFeet, feet) > 8;
         if (reset) { Clear(); cut++; var row = data.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().GetRowOrDefault(z); inside = row?.TerritoryIntendedUse.RowId is 2 or 14; plateBg = row?.Bg.ToString() ?? ""; }
         valid = true; zone = z; float dt = reset ? 0 : Math.Clamp((t - last) * .001f, 0, .25f); var forward = Vector3.Normalize(look - pos); var speed = dt > 0 ? Vector3.Distance(lastCam, pos) / dt : 0; last = t; lastFeet = feet; lastCam = pos;
-        cuts.Fine = cond[ConditionFlag.WatchingCutscene] || cond[ConditionFlag.WatchingCutscene78]; if (cuts.Update(pos, look, cam->FoV)) cut++; sun.Update(); bool have = dof.TryRead(out var d); var env = checks.Ok(GameFeature.EnvTime) ? EnvManager.Instance() : null; int weather = env == null ? -1 : env->ActiveWeather;
+        cuts.Fine = cond[ConditionFlag.WatchingCutscene] || cond[ConditionFlag.WatchingCutscene78]; bool shotCut = cuts.Update(pos, look, cam->FoV); if (shotCut) cut++; sun.Update(); bool have = dof.TryRead(out var d); var env = checks.Ok(GameFeature.EnvTime) ? EnvManager.Instance() : null; int weather = env == null ? -1 : env->ActiveWeather;
         if (checks.Ok(GameFeature.WeatherDrawn)) { var at = checks.Live("env.weather_draw"); if (at != 0) { uint word = *(uint*)at; if ((word & 0xffff00ff) == 0x909000b2) weather = (int)((word >> 8) & 255); } }
         bool roofOk = env != null && checks.Ok(GameFeature.Roof) && RoofCamera.Rows(new ReadOnlySpan<float>((byte*)env + RoofCamera.EnvOffset, 32), pos, roof);
         if (t - lastCaps >= 50) { lastCaps = t; caps.Publish(checks.Ok(GameFeature.Characters) && checks.Ok(GameFeature.Havok), false, 1, false); }
@@ -58,9 +59,25 @@ public sealed unsafe class Plugin : IDalamudPlugin
         authored = cuts.Fine && (authored || have && d.DofOn); scenery.Update(true, pos, forward, cam->FoV, cam->AspectRatio, reset);
         main.Begin(128); var spheres = scenery.Spheres; main.U(132, (uint)spheres.Count << 8); main.V(156, scenery.Origin); static uint Q(float n) => (ushort)(short)Math.Clamp(MathF.Round(n * 8), -32767, 32767); for (int i = 0; i < spheres.Count; i++) { var a = spheres[i]; int b = i < 10 ? 176 + i * 8 : 3768 + (i - 10) * 8; main.U(b, Q(a.X - scenery.Origin.X) | (Q(a.Y - scenery.Origin.Y) << 16)); main.U(b + 4, Q(a.Z - scenery.Origin.Z) | (Q(a.W) << 16)); }
         main.Tick(168); main.End(128);
-        main.Begin(264); main.U(256, 0x4853574c); main.U(260, 65); main.F(3988, sun.SunUv.X); main.F(3992, sun.SunUv.Y); main.U(3996, sun.SunInFront ? 1u : 0u); main.Tick(304); main.End(264);
+        bool found = false;
+        if (cuts.Fine && !client.IsGPosing && !speakerFailed)
+        {
+            try {
+                speaker.UseEyes = checks.Ok(GameFeature.Characters) && checks.Ok(GameFeature.Havok);
+                speaker.Update(true);
+                found = speaker.Found && SpeakerFocus.Valid(speaker.ScreenUv, speaker.ViewDepth);
+            } catch (Exception e) { speakerFailed = true; log.Warning(e, "Speaker tracking unavailable until plugin reload; other captures continue."); }
+        }
+        var subject = found ? speaker.Object : 0;
+        if (subject != lastSpeaker) {
+            log.Information(found ? $"DoF: dialogue speaker acquired ({speaker.PointSource}), depth {speaker.ViewDepth:F2} m" : "DoF: dialogue speaker lost; released autofocus");
+            lastSpeaker = subject;
+        }
+        var uv = found ? speaker.ScreenUv : default;
+        float depth = found ? speaker.ViewDepth : 0;
+        main.Begin(264); main.U(256, 0x4853574c); main.U(260, 65); main.F(3988, sun.SunUv.X); main.F(3992, sun.SunUv.Y); main.U(3996, sun.SunInFront ? 1u : 0u); SpeakerFocus.WriteAF(main, found, shotCut, uv, depth, have ? d.P.FNumber : 0); main.Tick(304); main.End(264);
         atmos.Begin(2048); atmos.U(2052, 1); atmos.U(2076, 8); atmos.V(2092, pos); atmos.Tick(2056); atmos.End(2048);
-        main.Begin(8); main.U(12, client.IsGPosing ? 2u : cond[ConditionFlag.WatchingCutscene] || cond[ConditionFlag.WatchingCutscene78] ? 1u : 0u); main.U(16, have && d.DofOn ? 1u : 0u); main.U(20, authored ? 1u : 0u); main.F(24, d.P.FocusDistance); main.F(28, d.P.FNumber); main.F(32, d.P.NearBlurRate); main.F(64, cam->FoV); main.F(68, cam->AspectRatio); main.F(72, cam->NearPlane); main.U(88, cut); main.U(96, sun.Valid ? 1u : 0u); main.V(100, sun.ViewToLight); main.F(112, sun.WorldToLight.Y); main.V(116, sun.SkyView); main.Tick(40); main.End(8);
+        main.Begin(8); main.U(12, client.IsGPosing ? 2u : cond[ConditionFlag.WatchingCutscene] || cond[ConditionFlag.WatchingCutscene78] ? 1u : 0u); main.U(16, have && d.DofOn ? 1u : 0u); main.U(20, authored ? 1u : 0u); main.F(24, d.P.FocusDistance); main.F(28, d.P.FNumber); main.F(32, d.P.NearBlurRate); main.F(64, cam->FoV); main.F(68, cam->AspectRatio); main.F(72, cam->NearPlane); SpeakerFocus.WriteSpeaker(main, found, uv, depth); main.U(88, cut); main.U(96, sun.Valid ? 1u : 0u); main.V(100, sun.ViewToLight); main.F(112, sun.WorldToLight.Y); main.V(116, sun.SkyView); main.Tick(40); main.End(8);
         atmos.Begin(8); atmos.U(112, float.IsFinite(ground) ? 16u : 0); atmos.F(120, ground); atmos.Tick(16); atmos.End(8);
         atmos.Begin(1152); atmos.U(1156, 1); atmos.F(1180, wet); atmos.F(1184, forward.Y); atmos.F(1188, speed); atmos.F(1192, weather is 15 or 16 ? 1 : 0); atmos.U(1248, roofOk ? 7u : 6u); if (roofOk) for (int j = 0; j < 12; j++) atmos.F(1200 + 4 * j, roof[j]); atmos.V(1252, pos); atmos.U(1264, cut); atmos.V(1268, look); atmos.Tick(1160); atmos.End(1152);
         // Seconds of the rendered Eorzean day, plus one; zero means unavailable (including old senders).

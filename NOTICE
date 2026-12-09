@@ -17,6 +17,10 @@ private section names and lifetimes, additional capture timestamps, floor-only
 slope filter, reduced collision radius, and standalone branding and packaging.
 Corresponding source: https://github.com/notmugi/mugishade-bridge
 
+The dialogue speaker and eye readers (SpeakerFinder.cs and EyeFinder.cs) are from
+the same upstream, verified at 7c96b709bf2adb57619346c1aeca2207dae8a644.
+Mugi selects only the visible named speaker for its autofocus publication.
+
 The native depth-of-field memory layout is from SirenBrink/FFXIV-NativeDoF
 0.1.8 (https://github.com/SirenBrink/FFXIV-NativeDoF). Its notice follows:
 
