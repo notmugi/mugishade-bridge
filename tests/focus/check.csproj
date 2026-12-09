@@ -1,1 +1,13 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><Compile Include="../../MugishadeBridge/SpeakerFocus.cs" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../MugishadeBridge/SpeakerFocus.cs" />
+    <Compile Include="../../MugishadeBridge/Readers/FocusDirector.cs" />
+    <Compile Include="../../MugishadeBridge/Readers/DepthMap.cs" />
+  </ItemGroup>
+</Project>

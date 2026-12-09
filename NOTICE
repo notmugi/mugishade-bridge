@@ -19,7 +19,9 @@ Corresponding source: https://github.com/notmugi/mugishade-bridge
 
 The dialogue speaker and eye readers (SpeakerFinder.cs and EyeFinder.cs) are from
 the same upstream, verified at 7c96b709bf2adb57619346c1aeca2207dae8a644.
-Mugi selects only the visible named speaker for its autofocus publication.
+FocusScene.cs, FocusDirector.cs and DepthMap.cs are copied from the upstream
+commit 8e2e10d7abcc64e4ea9689fd7a10831e4a527f3d. Mugi publishes the raw
+speaker and the director’s independent focus selection through its own bridge.
 
 The native depth-of-field memory layout is from SirenBrink/FFXIV-NativeDoF
 0.1.8 (https://github.com/SirenBrink/FFXIV-NativeDoF). Its notice follows:

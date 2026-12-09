@@ -8,7 +8,7 @@
 https://raw.githubusercontent.com/notmugi/mugishade-bridge/main/repo.json
 ```
 
-**0.1.2 — Dialogue focus:** During cutscenes the bridge matches the Talk box name to a visible character, publishes the eye/head point and its camera-forward distance, and clears both speaker and autofocus when there is no match. Look for `DoF: dialogue speaker acquired` / `released autofocus` in the Dalamud log. This is speaker tracking, not Lightwarden’s multi-subject focus director.
+**0.1.3 — Cutscene focus:** Uses Lightwarden’s scene reader and focus director to select a subject and publish its focus distance, aperture, UV and shot size separately from the dialogue speaker. Look for `DoF: director` in the Dalamud log. Needs a valid camera/lens; the optional GPU tile-depth map is not supplied by Mugishade, so depth-only occlusion and prop decisions are unavailable. MugiDOF retains its own blur and manual focus controls.
 
 **0.1.1:** Reports when the in-game HUD is hidden so [Mugishade addon64](https://github.com/notmugi/Mugishade-addon64/releases/latest) can keep ordinary effects running without drawing them over visible UI. No new settings.
 
