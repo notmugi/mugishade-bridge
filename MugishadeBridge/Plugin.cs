@@ -11,17 +11,17 @@ namespace MugishadeBridge;
 
 public sealed unsafe class Plugin : IDalamudPlugin
 {
-    readonly SpeakerFinder speaker; bool speakerFailed; nint lastSpeaker; string? lastFocusMiss;
+    readonly SpeakerFinder speaker; bool speakerFailed;
     readonly FocusScene focusScene = new();
     readonly FocusDirector director = new();
-    bool directorFailed; FocusDirector.Reason lastReason;
+    bool directorFailed;
     readonly Mutex lease; readonly SceneryFx scenery = new();
     readonly IDataManager data; readonly CutDetector cuts = new(); readonly float[] roof = new float[12]; readonly CapsuleShadows caps; bool authored, inside;
     readonly IGameGui gui; readonly IFramework fw; readonly IObjectTable objects; readonly IClientState client; readonly ICondition cond; readonly IPluginLog log;
     readonly GameSelfTest checks; readonly DofReader dof; readonly SunReader sun = new(); readonly MistFloors floors = new();
     readonly Section main, atmos, terrain;
     readonly GroundPlates plates = new(); readonly float[] grid = new float[131072], plateWindow = new float[131072];
-    string plateBg = ""; int plateCx, plateCz; bool havePlates, plateDirty; int groundStatus = -1;
+    string plateBg = ""; int plateCx, plateCz; bool havePlates, plateDirty;
     float TerrainHi(float x,float z) => havePlates && MistTerrainMath.At(plateWindow,plateCx,plateCz,x,z,out _,out var hi) ? hi : float.NaN;
     readonly Dictionary<ulong, Vector3> previous = new(), current = new();
     readonly List<(float dist, Vector3 pos, Vector2 vel, float radius)> nearby = new();
@@ -33,8 +33,16 @@ public sealed unsafe class Plugin : IDalamudPlugin
         af.FClose = 1.4f; af.FMedium = 2f; af.Freedom = 1; af.Actor = af.RowRack = af.TargetHint = af.UseDepth = af.DepthShown = true;
         fw.Update += Update;
     }
+    // Recent action endpoints are corroboration for visible particles, never emitters themselves.
+    readonly (Vector3 from,Vector3 to,long until)[] bursts = new (Vector3,Vector3,long)[8];
+    int burstSlot; ushort? localSequence;
+    void Burst(Vector3 from,ulong target,long now) {
+        var to=objects.SearchById(target)?.Position ?? from;
+        if(!Fin(to) || Vector3.DistanceSquared(from,to)>64*64)to=from;
+        bursts[burstSlot++ & 7]=(from,to,now+1800);
+    }
     static bool Fin(Vector3 v) => float.IsFinite(v.X + v.Y + v.Z);
-    void Clear() { valid = false; lastSpeaker = 0; lastFocusMiss = null; director.Reset(); focusScene.Clear(); lastReason = default; main.Invalidate(8, 40); main.Invalidate(128, 168); main.Invalidate(264, 304); atmos.Invalidate(8, 16); atmos.Invalidate(808, 848); atmos.Invalidate(1152, 1160); atmos.Invalidate(3136, 3144); atmos.Invalidate(2048, 2056); authored = false; cuts.Reset(); caps.Publish(false, false, 1, false); previous.Clear(); floors.Reset(); plates.Reset(); havePlates = plateDirty = false; groundStatus = -1; gridTime = 0; wet = 0; terrain.Begin(8); terrain.U(12, 0); terrain.Tick(48); terrain.End(8); }
+    void Clear() { Array.Clear(bursts);localSequence=null; valid = false; director.Reset(); focusScene.Clear(); main.Invalidate(8, 40); main.Invalidate(128, 168); main.Invalidate(264, 304); atmos.Invalidate(8, 16); atmos.Invalidate(808, 848); atmos.Invalidate(1152, 1160); atmos.Invalidate(3136, 3144); atmos.Invalidate(2048, 2056); authored = false; cuts.Reset(); caps.Publish(false, false, 1, false); previous.Clear(); floors.Reset(); plates.Reset(); havePlates = plateDirty = false; gridTime = 0; wet = 0; terrain.Begin(8); terrain.U(12, 0); terrain.Tick(48); terrain.End(8); }
     void Update(IFramework _) { if (failed) return; try { Frame(); } catch (Exception e) { failed = true; Clear(); log.Error(e, "Mugi capture stopped; samples will expire."); } }
     void Frame()
     {
@@ -74,14 +82,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 found = speaker.Found && SpeakerFocus.Valid(speaker.ScreenUv, speaker.ViewDepth);
             } catch (Exception e) { speakerFailed = true; log.Warning(e, "Speaker tracking unavailable until plugin reload; other captures continue."); }
         }
-        string? miss = !cuts.Fine || found || speakerFailed ? null : speaker.Name.Length == 0 ? "no named Talk line" : speaker.Matches == 0 ? "no matching actor" : "no visible, projectable match";
-        if (miss != lastFocusMiss && miss != null) log.Information($"DoF: cutscene without speaker target: {miss}");
-        lastFocusMiss = miss;
-        var subject = found ? speaker.Object : 0;
-        if (subject != lastSpeaker) {
-            log.Information(found ? $"DoF: dialogue speaker acquired ({speaker.PointSource}), depth {speaker.ViewDepth:F2} m" : "DoF: dialogue speaker lost; director may still have a subject");
-            lastSpeaker = subject;
-        }
         var uv = found ? speaker.ScreenUv : default;
         float depth = found ? speaker.ViewDepth : 0;
         var afUv = new Vector2(.5f);
@@ -99,7 +99,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 if (director.Valid && FocusScene.ToScreen(director.Point, out var projected)) afUv = projected;
             } catch (Exception e) { directorFailed = true; director.Reset(); log.Warning(e, "Cutscene focus director unavailable until reload; speaker fallback remains active."); }
         } else { director.Reset(); focusScene.Clear(); }
-        if (director.Why != lastReason) { lastReason=director.Why; log.Information($"DoF: director {lastReason}; focus {director.Focus:F2} m, shot {director.Shot}"); }
         main.Begin(264); main.U(256, 0x4853574c); main.U(260, 65); main.F(3988, sun.SunUv.X); main.F(3992, sun.SunUv.Y); main.U(3996, sun.SunInFront ? 1u : 0u); SpeakerFocus.WriteAF(main, director.Valid, director.CutNow, director.Valid ? afUv : default, director.Valid ? director.Focus : 0, director.FNumber, (uint)director.Shot); main.Tick(304); main.End(264);
         atmos.Begin(2048); atmos.U(2052, 1); atmos.U(2076, 8); atmos.V(2092, pos); atmos.Tick(2056); atmos.End(2048);
         main.Begin(8); main.U(12, mode); main.U(16, have && d.DofOn ? 1u : 0u); main.U(20, authored ? 1u : 0u); main.F(24, d.P.FocusDistance); main.F(28, d.P.FNumber); main.F(32, d.P.NearBlurRate); main.F(64, cam->FoV); main.F(68, cam->AspectRatio); main.F(72, cam->NearPlane); SpeakerFocus.WriteSpeaker(main, found, uv, depth); main.U(88, cut); main.U(96, sun.Valid ? 1u : 0u); main.V(100, sun.ViewToLight); main.F(112, sun.WorldToLight.Y); main.V(116, sun.SkyView); main.Tick(40); main.End(8);
@@ -109,10 +108,16 @@ public sealed unsafe class Plugin : IDalamudPlugin
         float seconds = env == null ? float.NaN : env->DayTimeSeconds;
         uint clock = float.IsFinite(seconds) && seconds >= 0 ? 1u + (uint)(seconds % 86400f) : 0u;
         atmos.Begin(3136); atmos.U(3140, 1); atmos.U(3152, gui.GameUiHidden ? (uint)Environment.ProcessId : 0u); atmos.U(3156, z); atmos.U(3160, ((uint)(weather + 1) & 511) | (inside ? 512u : 0) | (clock << 10)); atmos.Tick(3144); atmos.End(3136);
+        bool actionData=checks.Ok(GameFeature.Characters);
+        if(actionData){var mgr=FFXIVClientStructs.FFXIV.Client.Game.ActionManager.Instance();if(mgr!=null){ushort seq=mgr->LastUsedActionSequence;
+            if(localSequence.HasValue && seq!=localSequence.Value)Burst(feet,pl.TargetObjectId,t);localSequence=seq;}}
         nearby.Clear(); current.Clear(); foreach (var o in objects) { if (o.ObjectKind is not (ObjectKind.Pc or ObjectKind.BattleNpc or ObjectKind.EventNpc or ObjectKind.Retainer)) continue; Vector3 q = o.Position; float dist = Vector3.DistanceSquared(q, feet); if (!Fin(q) || dist > 48 * 48) continue; var id = o.GameObjectId; current[id] = q; Vector3 dv = dt > 0 && previous.TryGetValue(id, out var old) && Vector3.DistanceSquared(old, q) < 16 ? (q - old) / dt : default; nearby.Add((dist, q, new(dv.X, dv.Z), Math.Clamp(o.HitboxRadius, .35f, 2f))); }
         previous.Clear(); foreach (var a in current) previous.Add(a.Key, a.Value); nearby.Sort(static (a, b) => a.dist.CompareTo(b.dist)); int n = Math.Min(10, nearby.Count);
         static uint Pair(float a, float b) => (ushort)(short)Math.Clamp(MathF.Round(a * 100), -32767, 32767) | ((uint)(ushort)(short)Math.Clamp(MathF.Round(b * 100), -32767, 32767) << 16);
         atmos.Begin(808); atmos.U(812, 16); atmos.V(828, feet); atmos.U(840, (uint)n); for (int i = 0; i < n; i++) { var a = nearby[i]; int j = 1920 + 12 * i; var delta = a.pos - feet; atmos.U(j, Pair(delta.X, delta.Z)); atmos.U(j + 4, Pair(a.vel.X, a.vel.Y)); atmos.U(j + 8, Pair(a.radius, delta.Y)); }
+        // Mugi-only tail of Atmos v1; coherent under the existing Fluid sequence.
+        int k=0;foreach(var b in bursts)if(b.until>t && actionData){int at=3840+k++*32;atmos.V(at,b.from);atmos.V(at+16,b.to);}
+        atmos.U(3832,0x31584641);atmos.U(3836,(uint)k);
         atmos.Tick(848); atmos.End(808);
         if (t-gridTime>=250 && (plateDirty || floors.Dirty || gridTime==0 || gx!=cx || gz!=cz)) {
             gx=cx; gz=cz; gridTime=t; plateDirty=false;
@@ -120,7 +125,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
             int known=floors.Overlay(grid,cx,cz);
             for(int i=0;i<grid.Length;i+=2) if(grid[i]>grid[i+1] && MathF.Abs(grid[i])<1e6f) (grid[i],grid[i+1])=(grid[i+1],grid[i]);
             terrain.Begin(8); terrain.U(12,known>0?1u:0u); terrain.U(16,(uint)cx); terrain.U(20,(uint)cz); terrain.F(24,4); terrain.U(28,256); terrain.U(32,z); terrain.U(36,(uint)known); terrain.U(40,1); terrain.Grid(grid); terrain.Tick(48); terrain.End(8);
-            int status=(havePlates?1:0)|(floors.Gathered>0?2:0); if(status!=groundStatus){groundStatus=status;log.Information($"Ground feed: territory {z}, {known} published cells, terrain plates={havePlates}, collision cells={floors.Gathered}, underfoot hit={float.IsFinite(ground)}");}
         } else terrain.Tick(48);
     }
     public void Dispose() { fw.Update -= Update; plates.Dispose(); caps.Dispose(); terrain.Dispose(); atmos.Dispose(); main.Dispose(); lease.Dispose(); }
