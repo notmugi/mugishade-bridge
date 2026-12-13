@@ -14,7 +14,7 @@ https://raw.githubusercontent.com/notmugi/mugishade-bridge/main/repo.json
 
 **0.1.3 — Cutscene focus:** Uses Lightwarden’s scene reader and focus director to select a subject and publish its focus distance, aperture, UV and shot size separately from the dialogue speaker. Needs a valid camera/lens; the optional GPU tile-depth map is not supplied by Mugishade, so depth-only occlusion and prop decisions are unavailable. MugiDOF retains its own blur and manual focus controls.
 
-**0.1.1:** Reports when the in-game HUD is hidden so [Mugishade addon64](https://github.com/notmugi/Mugishade-addon64/releases/latest) can keep ordinary effects running without drawing them over visible UI. No new settings.
+**Effect routing:** The bridge does not publish HUD visibility. Scene post-processing is the native add-on’s responsibility.
 
 **Build:** Set `DALAMUD_HOME` to the API 15 DLL directory. With a .NET 10-compatible SDK, .NET 10 targeting packs and Python 3:
 

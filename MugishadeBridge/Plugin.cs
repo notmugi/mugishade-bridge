@@ -152,7 +152,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
             }
             fillHue = FogHue(fill);
         }
-        atmos.Begin(3136); atmos.U(3140, 1); atmos.U(3152, gui.GameUiHidden ? (uint)Environment.ProcessId : 0u); atmos.U(3156, z); atmos.U(3160, ((uint)(weather + 1) & 511) | (inside ? 512u : 0) | (clock << 10)); atmos.U(3984,0x31434c4d); atmos.V(3988,directHue); atmos.V(4000,fillHue); atmos.Tick(3144); atmos.End(3136);
+        atmos.Begin(3136); atmos.U(3140, 1); atmos.U(3156, z); atmos.U(3160, ((uint)(weather + 1) & 511) | (inside ? 512u : 0) | (clock << 10)); atmos.U(3984,0x31434c4d); atmos.V(3988,directHue); atmos.V(4000,fillHue); atmos.Tick(3144); atmos.End(3136);
         bool actionData=checks.Ok(GameFeature.Characters);
         if(actionData){var mgr=FFXIVClientStructs.FFXIV.Client.Game.ActionManager.Instance();if(mgr!=null){ushort seq=mgr->LastUsedActionSequence;
             if(localSequence.HasValue && seq!=localSequence.Value)Burst(feet,pl.TargetObjectId,t);localSequence=seq;}}
